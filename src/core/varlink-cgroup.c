@@ -279,7 +279,7 @@ int unit_cgroup_context_build_json(sd_json_variant **ret, const char *name, void
                         JSON_BUILD_PAIR_CONDITION_UNSIGNED(c->startup_memory_swap_max_set, "StartupMemorySwapMax", c->startup_memory_swap_max),
                         JSON_BUILD_PAIR_UNSIGNED_NOT_EQUAL("MemoryZSwapMax", c->memory_zswap_max, CGROUP_LIMIT_MAX),
                         JSON_BUILD_PAIR_CONDITION_UNSIGNED(c->startup_memory_zswap_max_set, "StartupMemoryZSwapMax", c->startup_memory_zswap_max),
-                        SD_JSON_BUILD_PAIR_BOOLEAN("MemoryZSwapWriteback", c->memory_zswap_writeback),
+                        JSON_BUILD_PAIR_TRISTATE_NON_NULL("MemoryZSwapWriteback", zswap_writeback_to_tristate(c->memory_zswap_writeback)),
                         JSON_BUILD_PAIR_CALLBACK_NON_NULL("AllowedMemoryNodes", cpuset_build_json, &c->cpuset_mems),
                         JSON_BUILD_PAIR_CALLBACK_NON_NULL("StartupAllowedMemoryNodes", cpuset_build_json, &c->startup_cpuset_mems),
 
@@ -848,6 +848,19 @@ static int apply_weight_idle(Unit *u, const char *name, uint64_t *p, uint64_t va
         return apply_weight(u, name, p, value, flags);
 }
 
+static int apply_zswap_writeback(Unit *u, const char *name, CGroupZSwapWriteback *p, int value, UnitWriteFlags flags) {
+        assert(u);
+        assert(name);
+        assert(p);
+
+        if (value < 0)
+                return 0;
+
+        *p = value > 0 ? CGROUP_ZSWAP_WRITEBACK_YES : CGROUP_ZSWAP_WRITEBACK_NO;
+        unit_write_settingf(u, flags, name, "%s=%s", name, yes_no(value));
+        return 1;
+}
+
 #define DEFINE_APPLY_CGROUP(field, JsonName, mask, apply_fn, ...)                                  \
         int apply_cgroup_##field(Unit *u, CGroupContext *c, TransientCGroupContextParameters *p) { \
                 assert(c);                                                                         \
@@ -972,7 +985,7 @@ static DEFINE_APPLY_CGROUP_LIMIT_STARTUP(startup_memory_zswap_max, "StartupMemor
 
 /* Accounting changes also require the affected controller to be reapplied. */
 static DEFINE_APPLY_CGROUP(memory_accounting,      "MemoryAccounting",     CGROUP_MASK_MEMORY, varlink_apply_tristate_bool);
-static DEFINE_APPLY_CGROUP(memory_zswap_writeback, "MemoryZSwapWriteback", CGROUP_MASK_MEMORY, varlink_apply_tristate_bool);
+static DEFINE_APPLY_CGROUP(memory_zswap_writeback, "MemoryZSwapWriteback", CGROUP_MASK_MEMORY, apply_zswap_writeback);
 static DEFINE_APPLY_CGROUP(tasks_accounting,       "TasksAccounting",      CGROUP_MASK_PIDS,   varlink_apply_tristate_bool);
 static DEFINE_APPLY_CGROUP(io_accounting,          "IOAccounting",         CGROUP_MASK_IO,     varlink_apply_tristate_bool);
 

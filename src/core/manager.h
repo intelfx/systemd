@@ -174,7 +174,7 @@ typedef struct UnitDefaults {
         int oom_score_adjust;
         bool oom_score_adjust_set;
 
-        bool memory_zswap_writeback;
+        CGroupZSwapWriteback memory_zswap_writeback;
 
         CGroupPressure pressure[_PRESSURE_RESOURCE_MAX];
 

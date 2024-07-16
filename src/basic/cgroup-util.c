@@ -2046,3 +2046,11 @@ static const char* const managed_oom_preference_table[_MANAGED_OOM_PREFERENCE_MA
 };
 
 DEFINE_STRING_TABLE_LOOKUP(managed_oom_preference, ManagedOOMPreference);
+
+static const char* const zswap_writeback_table[_CGROUP_ZSWAP_WRITEBACK_MAX] = {
+        [CGROUP_ZSWAP_WRITEBACK_NO]      = "no",
+        [CGROUP_ZSWAP_WRITEBACK_YES]     = "yes",
+        [CGROUP_ZSWAP_WRITEBACK_INHERIT] = "inherit",
+};
+
+DEFINE_STRING_TABLE_LOOKUP_WITH_BOOLEAN(zswap_writeback, CGroupZSwapWriteback, CGROUP_ZSWAP_WRITEBACK_YES);

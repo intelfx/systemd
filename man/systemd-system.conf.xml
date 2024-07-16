@@ -843,8 +843,9 @@
       <varlistentry>
         <term><varname>DefaultMemoryZSwapWriteback=</varname></term>
 
-        <listitem><para>Takes a boolean argument. Defaults to true if unspecified. This is used as a default
-        for units which lack an explicit definition for <varname>MemoryZSwapWriteback=</varname>.
+        <listitem><para>Takes a boolean argument or <literal>inherit</literal>. Defaults to
+        <literal>inherit</literal>. This is used as a default for units which lack an explicit
+        definition for <varname>MemoryZSwapWriteback=</varname>.
         See <citerefentry><refentrytitle>systemd.resource-control</refentrytitle><manvolnum>5</manvolnum></citerefentry>
         for the details.</para>
 

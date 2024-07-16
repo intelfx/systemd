@@ -173,7 +173,7 @@ void cgroup_context_init(CGroupContext *c) {
                 .memory_zswap_max = CGROUP_LIMIT_MAX,
                 .startup_memory_zswap_max = CGROUP_LIMIT_MAX,
 
-                .memory_zswap_writeback = true,
+                .memory_zswap_writeback = CGROUP_ZSWAP_WRITEBACK_INHERIT,
 
                 .io_weight = CGROUP_WEIGHT_INVALID,
                 .startup_io_weight = CGROUP_WEIGHT_INVALID,
@@ -567,7 +567,7 @@ void cgroup_context_dump(Unit *u, FILE* f, const char *prefix) {
                 prefix, c->startup_memory_swap_max, format_cgroup_memory_limit_comparison(u, "StartupMemorySwapMax", cdi, sizeof(cdi)),
                 prefix, c->memory_zswap_max, format_cgroup_memory_limit_comparison(u, "MemoryZSwapMax", cdj, sizeof(cdj)),
                 prefix, c->startup_memory_zswap_max, format_cgroup_memory_limit_comparison(u, "StartupMemoryZSwapMax", cdk, sizeof(cdk)),
-                prefix, yes_no(c->memory_zswap_writeback),
+                prefix, zswap_writeback_to_string(c->memory_zswap_writeback),
                 prefix, cgroup_tasks_max_resolve(&c->tasks_max),
                 prefix, cgroup_device_policy_to_string(c->device_policy),
                 prefix, strempty(disable_controllers_str),
@@ -1495,6 +1495,23 @@ static void set_io_weight(Unit *u, uint64_t weight) {
         (void) set_attribute_and_warn(u, "io.weight", buf);
 }
 
+static void cgroup_apply_zswap_writeback(Unit *u, CGroupZSwapWriteback writeback) {
+        assert(u);
+
+        CGroupRuntime *crt = unit_get_cgroup_runtime(u);
+        if (!crt || !crt->cgroup_path)
+                return;
+
+        /* Kernels which allow a cgroup to override its parent in either direction accept "-1" to follow the
+         * parent. Other kernels refuse it with EINVAL. There, "1" has the same meaning, because writeback is
+         * disabled if any of the ancestors disables it. */
+        if (writeback == CGROUP_ZSWAP_WRITEBACK_INHERIT &&
+            cg_set_attribute(crt->cgroup_path, "memory.zswap.writeback", "-1") >= 0)
+                return;
+
+        (void) set_attribute_and_warn(u, "memory.zswap.writeback", one_zero(writeback != CGROUP_ZSWAP_WRITEBACK_NO));
+}
+
 static void cgroup_context_apply(
                 Unit *u,
                 CGroupMask apply_mask,
@@ -1596,7 +1613,7 @@ static void cgroup_context_apply(
                 cgroup_apply_memory_limit(u, "memory.zswap.max", zswap_max);
 
                 (void) set_attribute_and_warn(u, "memory.oom.group", one_zero(c->memory_oom_group));
-                (void) set_attribute_and_warn(u, "memory.zswap.writeback", one_zero(c->memory_zswap_writeback));
+                cgroup_apply_zswap_writeback(u, c->memory_zswap_writeback);
         }
 
         if (apply_mask & CGROUP_MASK_PIDS) {

@@ -503,12 +503,17 @@ CPUWeight=20   DisableControllers=cpu              /          \
         <listitem>
           <para>This setting controls the <option>memory</option> controller in the unified hierarchy.</para>
 
-          <para>Takes a boolean argument. Defaults to true if <varname>DefaultMemoryZSwapWriteback=</varname>
-          is not set. When true, pages stored in the Zswap cache are permitted to be
-          written to the backing storage, false otherwise. This allows disabling writeback of swap pages for
+          <para>Takes a boolean argument or <literal>inherit</literal>. Defaults to <literal>inherit</literal> if
+          <varname>DefaultMemoryZSwapWriteback=</varname> is not set. When true, pages stored in the Zswap cache
+          are permitted to be written to the backing storage, false otherwise. If <literal>inherit</literal>,
+          the setting of the parent control group is used. This allows disabling writeback of swap pages for
           IO-intensive applications, while retaining the ability to store compressed pages in Zswap. See the kernel's
           <ulink url="https://docs.kernel.org/admin-guide/mm/zswap.html">Zswap</ulink> documentation
           for more details.</para>
+
+          <para>Note that unless the kernel allows control groups to override the setting of their parent, writeback
+          is always disabled if it is disabled for any of the parent slices. In this case, a true value is
+          equivalent to <literal>inherit</literal>.</para>
 
           <para>The system default for this setting may be controlled with <varname>DefaultMemoryZSwapWriteback=</varname>
           in <citerefentry><refentrytitle>systemd-system.conf</refentrytitle><manvolnum>5</manvolnum></citerefentry>.</para>

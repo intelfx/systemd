@@ -5593,7 +5593,7 @@ void unit_defaults_init(UnitDefaults *defaults, RuntimeScope scope) {
                 .oom_policy = OOM_STOP,
                 .oom_score_adjust_set = false,
 
-                .memory_zswap_writeback = true,
+                .memory_zswap_writeback = CGROUP_ZSWAP_WRITEBACK_INHERIT,
         };
 }
 

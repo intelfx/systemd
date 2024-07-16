@@ -267,3 +267,18 @@ typedef enum ManagedOOMPreference {
 } ManagedOOMPreference;
 
 DECLARE_STRING_TABLE_LOOKUP(managed_oom_preference, ManagedOOMPreference);
+
+typedef enum CGroupZSwapWriteback {
+        CGROUP_ZSWAP_WRITEBACK_NO,
+        CGROUP_ZSWAP_WRITEBACK_YES,
+        CGROUP_ZSWAP_WRITEBACK_INHERIT, /* follow the parent cgroup */
+        _CGROUP_ZSWAP_WRITEBACK_MAX,
+        _CGROUP_ZSWAP_WRITEBACK_INVALID = -EINVAL,
+} CGroupZSwapWriteback;
+
+DECLARE_STRING_TABLE_LOOKUP(zswap_writeback, CGroupZSwapWriteback);
+
+/* For interfaces that can only represent yes/no/null */
+static inline int zswap_writeback_to_tristate(CGroupZSwapWriteback w) {
+        return IN_SET(w, CGROUP_ZSWAP_WRITEBACK_NO, CGROUP_ZSWAP_WRITEBACK_YES) ? w == CGROUP_ZSWAP_WRITEBACK_YES : -1;
+}
