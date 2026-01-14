@@ -54,12 +54,14 @@
     thus keeping the file system busy, which then cannot be re-mounted read-only.</para>
 
     <para>Shortly before executing the actual system power-off/halt/reboot/kexec,
+    and after the first attempt to unmount file systems and detach storage devices,
     <command>systemd-shutdown</command> will run all executables in
     <filename>/usr/lib/systemd/system-shutdown/</filename>. Those executables are called with one argument:
     either <literal>poweroff</literal>, <literal>halt</literal>, <literal>reboot</literal>, or
     <literal>kexec</literal>, depending on the chosen action. All executables in this directory are executed
     in parallel, and execution of the action is not continued before all executables finished. (A safety
-    timeout of 90s is applied however.) Note that these executables are run <emphasis>after</emphasis> all
+    timeout of 90s is applied however.) If any file systems or storage devices could not be released before,
+    at least one more attempt is made. Note that these executables are run <emphasis>after</emphasis> all
     services have been shut down, and after most mounts have been unmounted (the root file system as well as
     <filename>/run/</filename> and various API file systems are still around though). This means any programs
     dropped into this directory must be prepared to run in such a limited execution environment and not rely
