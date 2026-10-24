@@ -17,7 +17,7 @@ at_exit() {
         losetup --detach "$VAR_LOOP" || :
     fi
 
-    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /etc/polkit-1/rules.d/cryptenroll-unpriv.rules
+    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/polkit-1/rules.d/cryptenroll-unpriv.rules
 
     # Ignore if polkit doesn't exist
     systemctl try-reload-or-restart polkit.service || :
@@ -45,6 +45,9 @@ cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --use-uran
 systemd-cryptenroll --unlock-key-file=/tmp/password --tpm2-device=auto --tpm2-public-key= "$IMAGE"
 NEWPASSWORD="" systemd-cryptenroll --unlock-key-file=/tmp/password  --password "$IMAGE"
 NEWPASSWORD=foo systemd-cryptenroll --unlock-key-file=/tmp/password  --password "$IMAGE"
+head -c 64 /dev/urandom >/tmp/keyfile
+chmod 0600 /tmp/keyfile
+systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile "$IMAGE"
 for _ in {0..9}; do
     systemd-cryptenroll --unlock-key-file=/tmp/password --recovery-key "$IMAGE"
 done
