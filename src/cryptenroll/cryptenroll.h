@@ -90,6 +90,11 @@ typedef struct EnrollContext {
         char *recovery_key;
         size_t recovery_key_size;
 
+        /* Recovery key: if set, additionally write the generated key to recovery_keyfile (or a default
+         * location below /run/ if NULL) */
+        bool write_recovery_keyfile;
+        char *recovery_keyfile;
+
         /* FIDO2 */
         char *fido2_device;
         char *fido2_salt_file;

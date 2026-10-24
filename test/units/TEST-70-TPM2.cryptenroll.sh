@@ -17,7 +17,8 @@ at_exit() {
         losetup --detach "$VAR_LOOP" || :
     fi
 
-    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/polkit-1/rules.d/cryptenroll-unpriv.rules /etc/cryptsetup-keys.d/cryptenroll-test.key
+    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/polkit-1/rules.d/cryptenroll-unpriv.rules /etc/cryptsetup-keys.d/cryptenroll-test.key  /tmp/recovery-key
+    rm -rf /run/cryptenroll
 
     # Ignore if polkit doesn't exist
     systemctl try-reload-or-restart polkit.service || :
@@ -53,6 +54,11 @@ systemd-cryptenroll --unlock-empty --auto-keyfile=cryptenroll-test "$IMAGE"
 (! systemd-cryptenroll --unlock-empty --auto-keyfile=cryptenroll-test "$IMAGE")
 test "$(stat -c %a /etc/cryptsetup-keys.d/cryptenroll-test.key)" = 400
 systemd-cryptenroll --unlock-key-file=/etc/cryptsetup-keys.d/cryptenroll-test.key "$IMAGE"
+systemd-cryptenroll --unlock-empty --recovery-keyfile=/tmp/recovery-key "$IMAGE"
+(! systemd-cryptenroll --unlock-empty --recovery-keyfile=/tmp/recovery-key "$IMAGE")
+systemd-cryptenroll --unlock-key-file=/tmp/recovery-key "$IMAGE"
+systemd-cryptenroll --unlock-empty --recovery-keyfile "$IMAGE"
+systemd-cryptenroll --unlock-key-file="/run/cryptenroll/$(cryptsetup luksUUID "$IMAGE").recovery-key" "$IMAGE"
 for _ in {0..9}; do
     systemd-cryptenroll --unlock-key-file=/tmp/password --recovery-key "$IMAGE"
 done
