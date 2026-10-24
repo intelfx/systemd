@@ -17,7 +17,7 @@ at_exit() {
         losetup --detach "$VAR_LOOP" || :
     fi
 
-    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/polkit-1/rules.d/cryptenroll-unpriv.rules
+    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/polkit-1/rules.d/cryptenroll-unpriv.rules /etc/cryptsetup-keys.d/cryptenroll-test.key
 
     # Ignore if polkit doesn't exist
     systemctl try-reload-or-restart polkit.service || :
@@ -49,6 +49,10 @@ head -c 64 /dev/urandom >/tmp/keyfile
 chmod 0600 /tmp/keyfile
 systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile "$IMAGE"
 systemd-cryptenroll --unlock-key-file=/tmp/keyfile --empty "$IMAGE"
+systemd-cryptenroll --unlock-empty --auto-keyfile=cryptenroll-test "$IMAGE"
+(! systemd-cryptenroll --unlock-empty --auto-keyfile=cryptenroll-test "$IMAGE")
+test "$(stat -c %a /etc/cryptsetup-keys.d/cryptenroll-test.key)" = 400
+systemd-cryptenroll --unlock-key-file=/etc/cryptsetup-keys.d/cryptenroll-test.key "$IMAGE"
 for _ in {0..9}; do
     systemd-cryptenroll --unlock-key-file=/tmp/password --recovery-key "$IMAGE"
 done
