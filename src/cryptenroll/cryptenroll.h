@@ -34,6 +34,13 @@ typedef enum WipeScope {
         _WIPE_SCOPE_INVALID = -EINVAL,
 } WipeScope;
 
+typedef enum PasswordSource {
+        PASSWORD_SOURCE_PROMPT,         /* c->passphrase, $NEWPASSWORD, or askpw */
+        PASSWORD_SOURCE_KEYFILE,        /* contents of c->keyfile */
+        _PASSWORD_SOURCE_MAX,
+        _PASSWORD_SOURCE_INVALID = -EINVAL,
+} PasswordSource;
+
 typedef enum Tpm2WithPin {
         TPM2_WITH_PIN_NO,
         TPM2_WITH_PIN_YES,       /* with argon2id */
@@ -61,9 +68,14 @@ typedef struct EnrollContext {
         char *unlock_tpm2_device;
         char *unlock_password;          /* used by Varlink; NULL on CLI path */
 
+        /* Source of the new password being enrolled (mechanism == password).
+         * The slot is indistinguishable from a regular password slot in the LUKS2 header in all cases. */
+        PasswordSource password_source;
+        char *keyfile;                  /* PASSWORD_SOURCE_KEYFILE: file to read the key from */
+
         /* New password to enroll (mechanism == password). When NULL the helpers fall back to
          * $NEWPASSWORD / askpw. */
-        char *passphrase;
+        char *passphrase;               /* PASSWORD_SOURCE_PROMPT: contents of the key */
         size_t passphrase_size;
 
         /* FIDO2 */
