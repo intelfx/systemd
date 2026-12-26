@@ -845,7 +845,8 @@
 
         <listitem><para>Takes a boolean argument or <literal>inherit</literal>. Defaults to
         <literal>inherit</literal>. This is used as a default for units which lack an explicit
-        definition for <varname>MemoryZSwapWriteback=</varname>.
+        definition for <varname>MemoryZSwapWriteback=</varname>, except for slice units, which always default
+        to <literal>inherit</literal>.
         See <citerefentry><refentrytitle>systemd.resource-control</refentrytitle><manvolnum>5</manvolnum></citerefentry>
         for the details.</para>
 

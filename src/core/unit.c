@@ -181,10 +181,13 @@ static void unit_init(Unit *u) {
                 cc->tasks_accounting = u->manager->defaults.tasks_accounting;
                 cc->ip_accounting = u->manager->defaults.ip_accounting;
 
-                if (u->type != UNIT_SLICE)
+                if (u->type != UNIT_SLICE) {
                         cc->tasks_max = u->manager->defaults.tasks_max;
 
-                cc->memory_zswap_writeback = u->manager->defaults.memory_zswap_writeback;
+                        /* Without kernel support for overriding the parent, disabling this for a slice would
+                         * make it impossible to enable it for any unit in that slice. */
+                        cc->memory_zswap_writeback = u->manager->defaults.memory_zswap_writeback;
+                }
 
                 memcpy(cc->pressure, u->manager->defaults.pressure, sizeof(cc->pressure));
         }

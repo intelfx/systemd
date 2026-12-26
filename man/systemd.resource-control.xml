@@ -504,9 +504,9 @@ CPUWeight=20   DisableControllers=cpu              /          \
           <para>This setting controls the <option>memory</option> controller in the unified hierarchy.</para>
 
           <para>Takes a boolean argument or <literal>inherit</literal>. Defaults to <literal>inherit</literal> if
-          <varname>DefaultMemoryZSwapWriteback=</varname> is not set. When true, pages stored in the Zswap cache
-          are permitted to be written to the backing storage, false otherwise. If <literal>inherit</literal>,
-          the setting of the parent control group is used. This allows disabling writeback of swap pages for
+          <varname>DefaultMemoryZSwapWriteback=</varname> is not set, and for slice units. When true, pages stored
+          in the Zswap cache are permitted to be written to the backing storage, false otherwise. If
+          <literal>inherit</literal>, the setting of the parent control group is used. This allows disabling writeback of swap pages for
           IO-intensive applications, while retaining the ability to store compressed pages in Zswap. See the kernel's
           <ulink url="https://docs.kernel.org/admin-guide/mm/zswap.html">Zswap</ulink> documentation
           for more details.</para>
