@@ -28,6 +28,7 @@
 #include "stdio-util.h"
 #include "string-table.h"
 #include "string-util.h"
+#include "virt.h"
 
 static int sethostname_idempotent_full(const char *s, bool really) {
         struct utsname u;
@@ -276,6 +277,14 @@ int hostname_setup(bool really) {
                 r = gethostname_full(GET_HOSTNAME_ALLOW_LOCALHOST, &hn);
                 if (r == -ENOMEM)
                         return log_oom();
+                /* Heuristic for handling kernel-side default hostname: if a set hostname
+                 * matches the compiled-in fallback, treat it like a default
+                 * (except if we are running in a container, in which case it is never
+                 *  a kernel-side default and the heuristic is inapplicable) */
+                if (r >= 0 && !VIRTUALIZATION_IS_CONTAINER(detect_container()) && streq(hn, FALLBACK_HOSTNAME)) {
+                        hn = mfree(hn);
+                        r = -ENXIO;
+                }
                 if (r >= 0) {
                         /* Don't override the hostname if it is already set and not explicitly configured,
                          * unless it is the default we set ourselves earlier (e.g. in the initrd, from its
@@ -623,7 +632,7 @@ int gethostname_full(GetHostnameFlags flags, char **ret) {
                 return -errno;
 
         s = u.nodename;
-        if (isempty(s) || streq(s, "(none)") || streq(s, FALLBACK_HOSTNAME) ||
+        if (isempty(s) || streq(s, "(none)") ||
             (!FLAGS_SET(flags, GET_HOSTNAME_ALLOW_LOCALHOST) && is_localhost(s)) ||
             (FLAGS_SET(flags, GET_HOSTNAME_SHORT) && s[0] == '.')) {
                 if (!FLAGS_SET(flags, GET_HOSTNAME_FALLBACK_DEFAULT))
