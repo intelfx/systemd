@@ -17,7 +17,7 @@ at_exit() {
         losetup --detach "$VAR_LOOP" || :
     fi
 
-    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" "${PBKDF_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/polkit-1/rules.d/cryptenroll-unpriv.rules /etc/cryptsetup-keys.d/cryptenroll-test.key  /tmp/recovery-key
+    rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${VAR_IMAGE:-}" "${PBKDF_IMAGE:-}" "${WIPE_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/polkit-1/rules.d/cryptenroll-unpriv.rules /etc/cryptsetup-keys.d/cryptenroll-test.key  /tmp/recovery-key
     rm -rf /run/cryptenroll
 
     # Ignore if polkit doesn't exist
@@ -110,6 +110,21 @@ PASSWORD=foo NEWPASSWORD=foo cryptenroll_wipe_and_check "$IMAGE" --password --wi
 (! systemd-cryptenroll --unlock-key-file=/tmp/password --recovery-key "$IMAGE")
 (! PASSWORD="" systemd-cryptenroll --recovery-key "$IMAGE")
 PASSWORD=foo systemd-cryptenroll --recovery-key "$IMAGE"
+
+# Check that `--wipe-slot=""` negates a numbered slot specification
+WIPE_IMAGE="$(mktemp /tmp/systemd-cryptenroll-wipe-XXX.image)"
+truncate -s 20M "$WIPE_IMAGE"
+cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --use-urandom "$WIPE_IMAGE" /tmp/password
+for _ in 1 2; do
+    cryptsetup luksAddKey -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file /tmp/password "$WIPE_IMAGE" /tmp/password
+done
+systemd-cryptenroll --wipe-slot=1 --wipe-slot= "$WIPE_IMAGE"
+cryptsetup luksDump --dump-json-metadata "$WIPE_IMAGE" |
+    jq -e '.keyslots | has("0") and has("1") and has("2")'
+systemd-cryptenroll --wipe-slot=1 --wipe-slot= --wipe-slot=2 "$WIPE_IMAGE"
+cryptsetup luksDump --dump-json-metadata "$WIPE_IMAGE" |
+    jq -e '.keyslots | has("0") and has("1") and (has("2") | not)'
+rm -f "$WIPE_IMAGE"
 
 systemd-cryptenroll --fido2-with-client-pin=false "$IMAGE"
 systemd-cryptenroll --fido2-with-user-presence=false "$IMAGE"
