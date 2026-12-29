@@ -12,7 +12,6 @@
 #include "ask-password-api.h"
 #include "build.h"
 #include "cryptsetup-fido2.h"
-#include "cryptsetup-keyfile.h"
 #include "cryptsetup-pkcs11.h"
 #include "cryptsetup-tpm2.h"
 #include "cryptsetup-util.h"
@@ -2477,17 +2476,39 @@ static int discover_key(const char *key_file, const char *volume, TokenType toke
                 return log_oom();
 
         /* If a key file is not explicitly specified, search for a key in a well defined search path, and load it. */
-        r = find_key_file(key_file, STRV_MAKE("/etc/cryptsetup-keys.d", "/run/cryptsetup-keys.d"), bindname, ret_key_data);
-        if (r <= 0)
-                return r;
+        FOREACH_STRING(i, "/etc/cryptsetup-keys.d", "/run/cryptsetup-keys.d") {
+                _cleanup_free_ char *joined = NULL;
 
-        token_type_name = token_type_to_string(token_type);
-        if (token_type_name)
-                log_debug("Automatically discovered encrypted key for volume '%s' (token type: %s).", volume, token_type_name);
-        else
-                log_debug("Automatically discovered key for volume '%s'.", volume);
+                joined = path_join(i, key_file);
+                if (!joined)
+                        return log_oom();
 
-        return r;
+                r = read_full_file_full(
+                                AT_FDCWD, joined, UINT64_MAX, SIZE_MAX,
+                                READ_FULL_FILE_SECURE|READ_FULL_FILE_WARN_WORLD_READABLE|READ_FULL_FILE_CONNECT_SOCKET,
+                                bindname,
+                                (char**) &ret_key_data->iov_base, &ret_key_data->iov_len);
+                if (r == -E2BIG) {
+                        log_warning_errno(r, "Key file '%s' too large, ignoring.", key_file);
+                        continue;
+                }
+                if (r == -ENOENT)
+                        continue;
+                if (r < 0)
+                        return log_error_errno(r, "Failed to load key file '%s': %m", key_file);
+
+                token_type_name = token_type_to_string(token_type);
+                if (token_type_name)
+                        log_debug("Automatically discovered encrypted key for volume '%s' (token type: %s).", volume, token_type_name);
+                else
+                        log_debug("Automatically discovered key for volume '%s'.", volume);
+
+                return 1;
+        }
+
+        /* File not found, report by returning an empty key, but not failing */
+        *ret_key_data = IOVEC_MAKE(NULL, 0);
+        return 0;
 }
 
 VERB(verb_attach, "attach", "VOLUME SOURCE-DEVICE [KEY-FILE] [CONFIG]\0", 3, 5, 0,
