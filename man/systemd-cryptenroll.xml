@@ -443,9 +443,14 @@
         selected PBKDF. An empty argument resets an option to its default.</para>
 
         <para><option>--pbkdf-type=</option> selects the PBKDF, and takes one of <literal>pbkdf2</literal>,
-        <literal>argon2i</literal> and <literal>argon2id</literal>. Defaults to the default of libcryptsetup
-        for LUKS2, which is usually <literal>argon2id</literal>. Use <literal>pbkdf2</literal> if the volume
-        needs to be unlocked by software that does not implement Argon2, such as some boot loaders.</para>
+        <literal>argon2i</literal>, <literal>argon2id</literal> and <literal>minimal</literal>. Defaults to
+        the default of libcryptsetup for LUKS2, which is usually <literal>argon2id</literal>. Use
+        <literal>pbkdf2</literal> if the volume needs to be unlocked by software that does not implement
+        Argon2, such as some boot loaders. <literal>minimal</literal> selects PBKDF2 with SHA-512 and 1000
+        iterations without a benchmark, i.e. the PBKDF that is used for the keys of the other enrollment
+        types. This is appropriate for a key file with high entropy, e.g. one generated from random data.
+        <literal>minimal</literal> may not be combined with the other <option>--pbkdf-*=</option>
+        options.</para>
 
         <para><option>--pbkdf-hash-algorithm=</option> selects the hash algorithm, e.g.
         <literal>sha256</literal> or <literal>sha512</literal>. It is used by PBKDF2, and by the

@@ -79,10 +79,14 @@ cryptsetup luksDump --dump-json-metadata "$PBKDF_IMAGE" |
     jq -e '.keyslots["1"].kdf | .type == "pbkdf2" and .hash == "sha512" and .iterations == 1234'
 cryptsetup luksDump --dump-json-metadata "$PBKDF_IMAGE" |
     jq -e '.keyslots["2"].kdf | .type == "argon2id" and .time == 4 and .memory == 32768 and .cpus == 1'
+systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile --pbkdf-type=minimal "$PBKDF_IMAGE"
+cryptsetup luksDump --dump-json-metadata "$PBKDF_IMAGE" |
+    jq -e '.keyslots["3"].kdf | .type == "pbkdf2" and .hash == "sha512" and .iterations == 1000'
 systemd-cryptenroll --unlock-key-file=/tmp/keyfile "$PBKDF_IMAGE"
 (! systemd-cryptenroll --unlock-key-file=/tmp/password --recovery-key --pbkdf-type=pbkdf2 "$PBKDF_IMAGE")
 (! systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile --pbkdf-type=pbkdf2 --pbkdf-memory-cost=32M "$PBKDF_IMAGE")
 (! systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile --pbkdf-force-iterations=1000 --pbkdf-time-cost=1s "$PBKDF_IMAGE")
+(! systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile --pbkdf-type=minimal --pbkdf-hash-algorithm=sha256 "$PBKDF_IMAGE")
 rm -f "$PBKDF_IMAGE"
 for _ in {0..9}; do
     systemd-cryptenroll --unlock-key-file=/tmp/password --recovery-key "$IMAGE"

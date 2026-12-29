@@ -684,13 +684,13 @@ static int parse_argv(int argc, char *argv[]) {
                         break;
 
                 OPTION_LONG("pbkdf-type", "TYPE",
-                            "PBKDF for passwords and key files (pbkdf2, argon2i, argon2id)"):
+                            "PBKDF for passwords and key files (pbkdf2, argon2i, argon2id, minimal)"):
                         if (isempty(opts.arg)) {
                                 arg_pbkdf_type = mfree(arg_pbkdf_type);
                                 break;
                         }
 
-                        if (!STR_IN_SET(opts.arg, CRYPT_KDF_PBKDF2, CRYPT_KDF_ARGON2I, CRYPT_KDF_ARGON2ID))
+                        if (!STR_IN_SET(opts.arg, CRYPT_KDF_PBKDF2, CRYPT_KDF_ARGON2I, CRYPT_KDF_ARGON2ID, "minimal"))
                                 return log_error_errno(SYNTHETIC_ERRNO(EINVAL), "Unknown PBKDF type: %s", opts.arg);
 
                         r = free_and_strdup_warn(&arg_pbkdf_type, opts.arg);
@@ -1050,6 +1050,15 @@ static int parse_argv(int argc, char *argv[]) {
                       IN_SET(arg_password_source, PASSWORD_SOURCE_PROMPT, PASSWORD_SOURCE_KEYFILE)))
                         return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
                                                "--pbkdf-*= options are only supported together with --password, --keyfile= or --firstboot, refusing.");
+
+                if (streq_ptr(arg_pbkdf_type, "minimal") &&
+                    (arg_pbkdf_hash_algorithm ||
+                     arg_pbkdf_force_iterations > 0 ||
+                     arg_pbkdf_time_cost > 0 ||
+                     arg_pbkdf_memory_cost > 0 ||
+                     arg_pbkdf_parallel_threads > 0))
+                        return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
+                                               "--pbkdf-type=minimal may not be combined with other --pbkdf-*= options, refusing.");
 
                 if (arg_pbkdf_force_iterations > 0 && arg_pbkdf_time_cost > 0)
                         return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
