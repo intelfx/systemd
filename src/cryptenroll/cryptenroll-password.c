@@ -21,6 +21,7 @@
 #include "random-util.h"
 #include "string-util.h"
 #include "strv.h"
+#include "time-util.h"
 
 #define AUTO_KEYFILE_SIZE 64U
 
@@ -193,6 +194,51 @@ int load_volume_key_password(
         return r;
 }
 
+static int set_pbkdf(const EnrollContext *c, struct crypt_device *cd) {
+        int r;
+
+        assert(c);
+        assert(cd);
+
+        if (!c->pbkdf_type &&
+            !c->pbkdf_hash_algorithm &&
+            c->pbkdf_force_iterations == 0 &&
+            c->pbkdf_time_cost == 0 &&
+            c->pbkdf_memory_cost == 0 &&
+            c->pbkdf_parallel_threads == 0)
+                return 0;
+
+        /* Start from libcryptsetup's defaults for the selected PBKDF, so that unset parameters (and the
+         * PBKDF itself, if not selected) match what libcryptsetup would use on its own. */
+        const struct crypt_pbkdf_type *defaults = c->pbkdf_type ?
+                sym_crypt_get_pbkdf_type_params(c->pbkdf_type) :
+                sym_crypt_get_pbkdf_default(CRYPT_LUKS2);
+        if (!defaults)
+                return log_error_errno(SYNTHETIC_ERRNO(EOPNOTSUPP),
+                                       "Failed to get default parameters for PBKDF '%s'.", strna(c->pbkdf_type));
+
+        struct crypt_pbkdf_type pbkdf = *defaults;
+
+        if (c->pbkdf_hash_algorithm)
+                pbkdf.hash = c->pbkdf_hash_algorithm;
+        if (c->pbkdf_time_cost > 0)
+                pbkdf.time_ms = c->pbkdf_time_cost / USEC_PER_MSEC;
+        if (c->pbkdf_memory_cost > 0)
+                pbkdf.max_memory_kb = c->pbkdf_memory_cost / 1024;
+        if (c->pbkdf_parallel_threads > 0)
+                pbkdf.parallel_threads = c->pbkdf_parallel_threads;
+        if (c->pbkdf_force_iterations > 0) {
+                pbkdf.iterations = c->pbkdf_force_iterations;
+                pbkdf.flags |= CRYPT_PBKDF_NO_BENCHMARK;
+        }
+
+        r = sym_crypt_set_pbkdf_type(cd, &pbkdf);
+        if (r < 0)
+                return log_error_errno(r, "Failed to set PBKDF parameters: %m");
+
+        return 0;
+}
+
 int enroll_password(
                 const EnrollContext *c,
                 struct crypt_device *cd,
@@ -300,6 +346,10 @@ int enroll_password(
         else if (r == 0)
                 log_warning("Specified password does not pass quality checks (%s), proceeding anyway.", error);
 
+        r = set_pbkdf(c, cd);
+        if (r < 0)
+                return r;
+
         keyslot = sym_crypt_keyslot_add_by_volume_key(
                         cd,
                         CRYPT_ANY_SLOT,
@@ -344,6 +394,10 @@ int enroll_keyfile(
         if (key.iov_len == 0)
                 return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
                                        "Keyfile %s is empty, refusing. Use --empty to enroll an empty password.", c->keyfile);
+
+        r = set_pbkdf(c, cd);
+        if (r < 0)
+                return r;
 
         keyslot = sym_crypt_keyslot_add_by_volume_key(
                         cd,

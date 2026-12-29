@@ -47,6 +47,12 @@ _systemd_cryptenroll() {
                      --unlock-empty --unlock-headless --firstboot'
         [ARG]='--unlock-key-file
                --keyfile
+               --pbkdf-type
+               --pbkdf-hash-algorithm
+               --pbkdf-force-iterations
+               --pbkdf-time-cost
+               --pbkdf-memory-cost
+               --pbkdf-parallel-threads
                --unlock-fido2-device
                --unlock-tpm2-device
                --prompt-suppress
@@ -104,6 +110,9 @@ _systemd_cryptenroll() {
                 ;;
             --tpm2-device)
                 comps="auto list $(__get_tpm2_devices)"
+                ;;
+            --pbkdf-type)
+                comps='pbkdf2 argon2i argon2id'
                 ;;
             --wipe-slot)
                 comps='all empty password recovery pkcs11 fido2 tpm2'

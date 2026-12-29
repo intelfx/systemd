@@ -81,6 +81,15 @@ typedef struct EnrollContext {
         char *passphrase;               /* PASSWORD_SOURCE_PROMPT: contents of the key */
         size_t passphrase_size;
 
+        /* LUKS2 keyslot PBKDF for PASSWORD_SOURCE_PROMPT and PASSWORD_SOURCE_KEYFILE. Unset (NULL or zero)
+         * parameters are taken from libcryptsetup's defaults. */
+        char *pbkdf_type;
+        char *pbkdf_hash_algorithm;
+        uint32_t pbkdf_force_iterations;
+        usec_t pbkdf_time_cost;
+        uint64_t pbkdf_memory_cost;     /* in bytes */
+        uint32_t pbkdf_parallel_threads;
+
         /* Recovery key: if set, additionally write the generated key to recovery_keyfile (or a default
          * location below /run/ if NULL) */
         bool write_recovery_keyfile;
