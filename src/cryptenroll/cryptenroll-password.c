@@ -527,6 +527,36 @@ static int find_active_volume(struct crypt_device *cd, char **ret_volume, dev_t 
         return 1;
 }
 
+static int determine_volume_name(struct crypt_device *cd, char **ret_volume, dev_t *ret_devnum) {
+        _cleanup_free_ char *volume = NULL;
+        dev_t devnum = 0;
+        int r;
+
+        assert(cd);
+        assert(ret_volume);
+
+        /* Returns the name of the active mapping of the LUKS2 volume and > 0 if there is one. Otherwise
+         * returns 0 and "luks-<UUID>", which is the name systemd-cryptsetup-generator uses for luks.uuid=. */
+
+        r = find_active_volume(cd, &volume, &devnum);
+        if (r < 0)
+                return r;
+        if (r == 0) {
+                const char *u = sym_crypt_get_uuid(cd);
+                if (!u)
+                        return log_error_errno(SYNTHETIC_ERRNO(ENODATA), "LUKS2 volume has no UUID.");
+
+                volume = strjoin("luks-", u);
+                if (!volume)
+                        return log_oom();
+        }
+
+        *ret_volume = TAKE_PTR(volume);
+        if (ret_devnum)
+                *ret_devnum = devnum;
+        return r;
+}
+
 int enroll_auto_keyfile(
                 const EnrollContext *c,
                 struct crypt_device *cd,
@@ -552,24 +582,15 @@ int enroll_auto_keyfile(
                 if (!volume)
                         return log_oom();
         } else {
-                r = find_active_volume(cd, &volume, &volume_devnum);
+                r = determine_volume_name(cd, &volume, &volume_devnum);
                 if (r < 0)
                         return r;
                 if (r > 0)
                         log_info("Using name '%s' of active volume for keyfile.", volume);
-                else {
-                        const char *u = sym_crypt_get_uuid(cd);
-                        if (!u)
-                                return log_error_errno(SYNTHETIC_ERRNO(ENODATA), "LUKS2 volume has no UUID.");
-
-                        volume = strjoin("luks-", u);
-                        if (!volume)
-                                return log_oom();
-
+                else
                         log_notice("Volume %s is not active, assuming it is activated as '%s'. "
                                    "Use --auto-keyfile=VOLUME to specify the volume name explicitly.",
                                    node, volume);
-                }
         }
 
         fn = strjoin(volume, ".key");
