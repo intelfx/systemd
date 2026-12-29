@@ -1183,9 +1183,15 @@ int prepare_luks(
                         if (r >= 0)
                                 break;
 
-                        log_info("TPM2 unlocking didn't work, trying unlocking via empty password…");
+                        log_info("TPM2 unlocking didn't work, trying unlocking via keyfile…");
                 } else
-                        log_info("TPM2 support not available, trying unlocking via empty password…");
+                        log_info("TPM2 support not available, trying unlocking via keyfile…");
+
+                r = load_volume_key_auto_keyfile(c, cd, &vk);
+                if (r >= 0)
+                        break;
+
+                log_info("Keyfile unlocking didn't work, trying unlocking via empty password…");
 
                 r = load_volume_key_empty(c, cd, &vk);
                 break;

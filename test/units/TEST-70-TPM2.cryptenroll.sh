@@ -12,6 +12,10 @@ cryptenroll_wipe_and_check() {(
 )}
 
 at_exit() {
+    if [[ -n "${HEADLESS_KEYFILE:-}" ]]; then
+        rm -f "/etc/cryptsetup-keys.d/$HEADLESS_KEYFILE" "/run/cryptsetup-keys.d/$HEADLESS_KEYFILE"
+    fi
+
     rm -f "${IMAGE:-}" "${VL_IMAGE:-}" "${PBKDF_IMAGE:-}" "${WIPE_IMAGE:-}" /tmp/cryptenroll.out /tmp/password /tmp/keyfile /etc/cryptsetup-keys.d/cryptenroll-test.key /tmp/recovery-key
     rm -rf /run/cryptenroll
 }
@@ -80,6 +84,20 @@ systemd-cryptenroll --unlock-key-file=/tmp/keyfile "$PBKDF_IMAGE"
 (! systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile --pbkdf-force-iterations=1000 --pbkdf-time-cost=1s "$PBKDF_IMAGE")
 (! systemd-cryptenroll --unlock-key-file=/tmp/password --keyfile=/tmp/keyfile --pbkdf-type=minimal --pbkdf-hash-algorithm=sha256 "$PBKDF_IMAGE")
 rm -f "$PBKDF_IMAGE"
+
+# --unlock-headless looks up the key file enrolled with --auto-keyfile (on a separate image without an empty password)
+HEADLESS_IMAGE="$(mktemp /tmp/systemd-cryptenroll-headless-XXX.image)"
+truncate -s 20M "$HEADLESS_IMAGE"
+cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --use-urandom "$HEADLESS_IMAGE" /tmp/password
+HEADLESS_KEYFILE="luks-$(cryptsetup luksUUID "$HEADLESS_IMAGE").key"
+(! NEWPASSWORD=foo systemd-cryptenroll --unlock-headless --password "$HEADLESS_IMAGE")
+systemd-cryptenroll --unlock-key-file=/tmp/password --auto-keyfile "$HEADLESS_IMAGE"
+test -f "/etc/cryptsetup-keys.d/$HEADLESS_KEYFILE"
+NEWPASSWORD=foo systemd-cryptenroll --unlock-headless --password "$HEADLESS_IMAGE"
+mkdir -p /run/cryptsetup-keys.d
+mv "/etc/cryptsetup-keys.d/$HEADLESS_KEYFILE" /run/cryptsetup-keys.d/
+NEWPASSWORD=foo systemd-cryptenroll --unlock-headless --password "$HEADLESS_IMAGE"
+rm -f "$HEADLESS_IMAGE" "/run/cryptsetup-keys.d/$HEADLESS_KEYFILE"
 for _ in {0..9}; do
     systemd-cryptenroll --unlock-key-file=/tmp/password --recovery-key "$IMAGE"
 done

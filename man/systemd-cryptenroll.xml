@@ -322,10 +322,18 @@
         <term><option>--unlock-headless</option></term>
 
         <listitem><para>Try the unlock mechanisms suitable for headless operation in turn, without requiring
-        any interactive input. If a TPM2 device is available the volume is unlocked via TPM2, and otherwise
-        (or if TPM2 unlocking fails) an empty password is attempted. This is primarily useful in automated
-        provisioning scenarios where a volume is first set up with a TPM2 enrollment or an empty password and
-        a stronger unlock mechanism shall be enrolled subsequently.</para>
+        any interactive input. If a TPM2 device is available the volume is unlocked via TPM2. Otherwise (or if
+        TPM2 unlocking fails), the key file <filename><replaceable>VOLUME</replaceable>.key</filename> is
+        looked for in <filename>/etc/cryptsetup-keys.d/</filename> and
+        <filename>/run/cryptsetup-keys.d/</filename>, in the same way as
+        <citerefentry><refentrytitle>systemd-cryptsetup</refentrytitle><manvolnum>8</manvolnum></citerefentry>
+        does when activating a volume without an explicitly configured key file, see
+        <citerefentry><refentrytitle>crypttab</refentrytitle><manvolnum>5</manvolnum></citerefentry>.
+        <replaceable>VOLUME</replaceable> is determined in the same way as for
+        <option>--auto-keyfile</option> without an argument, see below. If no key file is found (or unlocking
+        via the key file fails), an empty password is attempted. This is primarily useful in automated
+        provisioning scenarios where a volume is first set up with a TPM2 enrollment, a key file or an empty
+        password and a stronger unlock mechanism shall be enrolled subsequently.</para>
 
         <xi:include href="version-info.xml" xpointer="v262"/></listitem>
       </varlistentry>
@@ -389,7 +397,8 @@
         <citerefentry><refentrytitle>crypttab</refentrytitle><manvolnum>5</manvolnum></citerefentry>. If not
         specified, the name of the currently active mapping of the volume is used, and if the volume is not
         active, <literal>luks-<replaceable>UUID</replaceable></literal> is assumed. The key file is created
-        with access mode 0400 and an existing file is never overwritten.</para>
+        with access mode 0400 and an existing file is never overwritten. The key file is also looked up by
+        <option>--unlock-headless</option>.</para>
 
         <para>Note that the key file must be accessible at the time the volume is activated, hence this is
         not useful for volumes that <filename>/etc/</filename> itself resides on, unless the key file is

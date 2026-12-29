@@ -8,6 +8,7 @@
 #include "ask-password-api.h"
 #include "blockdev-util.h"
 #include "cryptenroll-password.h"
+#include "cryptsetup-keyfile.h"
 #include "cryptsetup-util.h"
 #include "device-util.h"
 #include "env-util.h"
@@ -554,6 +555,49 @@ static int determine_volume_name(struct crypt_device *cd, char **ret_volume, dev
         *ret_volume = TAKE_PTR(volume);
         if (ret_devnum)
                 *ret_devnum = devnum;
+        return r;
+}
+
+int load_volume_key_auto_keyfile(
+                const EnrollContext *c,
+                struct crypt_device *cd,
+                struct iovec *ret_vk) {
+
+        _cleanup_(iovec_done_erase) struct iovec key = {};
+        _cleanup_free_ char *volume = NULL, *fn = NULL;
+        int r;
+
+        assert_se(c);
+        assert_se(cd);
+        assert_se(ret_vk);
+
+        r = determine_volume_name(cd, &volume, /* ret_devnum= */ NULL);
+        if (r < 0)
+                return r;
+
+        fn = strjoin(volume, ".key");
+        if (!fn)
+                return log_oom();
+
+        if (!filename_is_valid(fn))
+                return log_error_errno(SYNTHETIC_ERRNO(EINVAL), "Volume name '%s' is not suitable as keyfile name.", volume);
+
+        r = cryptsetup_discover_key(fn, volume, _LUKS_TOKEN_TYPE_INVALID, &key);
+        if (r < 0)
+                return r;
+        if (r == 0)
+                return log_notice_errno(SYNTHETIC_ERRNO(ENOENT), "No keyfile %s found.", fn);
+
+        r = sym_crypt_volume_key_get(
+                        cd,
+                        CRYPT_ANY_SLOT,
+                        ret_vk->iov_base,
+                        &ret_vk->iov_len,
+                        key.iov_base,
+                        key.iov_len);
+        if (r < 0)
+                return log_error_errno(r, "Unlocking via keyfile %s failed: %m", fn);
+
         return r;
 }
 
