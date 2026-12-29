@@ -63,13 +63,13 @@ typedef enum PassphraseType {
         _PASSPHRASE_TYPE_INVALID = -1,
 } PassphraseType;
 
-typedef enum TokenType {
-        TOKEN_TPM2,
-        TOKEN_FIDO2,
-        TOKEN_PKCS11,
-        _TOKEN_TYPE_MAX,
-        _TOKEN_TYPE_INVALID = -EINVAL,
-} TokenType;
+typedef enum LuksTokenType {
+        LUKS_TOKEN_TPM2,
+        LUKS_TOKEN_FIDO2,
+        LUKS_TOKEN_PKCS11,
+        _LUKS_TOKEN_TYPE_MAX,
+        _LUKS_TOKEN_TYPE_INVALID = -EINVAL,
+} LuksTokenType;
 
 static const char *arg_type = NULL; /* ANY_LUKS, CRYPT_LUKS1, CRYPT_LUKS2, CRYPT_TCRYPT, CRYPT_BITLK or CRYPT_PLAIN */
 static char *arg_cipher = NULL;
@@ -159,13 +159,13 @@ static const char* const passphrase_type_table[_PASSPHRASE_TYPE_MAX] = {
 
 DEFINE_PRIVATE_STRING_TABLE_LOOKUP_TO_STRING(passphrase_type, PassphraseType);
 
-static const char* const token_type_table[_TOKEN_TYPE_MAX] = {
-        [TOKEN_TPM2]   = "tpm2",
-        [TOKEN_FIDO2]  = "fido2",
-        [TOKEN_PKCS11] = "pkcs11",
+static const char* const luks_token_type_table[_LUKS_TOKEN_TYPE_MAX] = {
+        [LUKS_TOKEN_TPM2]   = "tpm2",
+        [LUKS_TOKEN_FIDO2]  = "fido2",
+        [LUKS_TOKEN_PKCS11] = "pkcs11",
 };
 
-DEFINE_PRIVATE_STRING_TABLE_LOOKUP_TO_STRING(token_type, TokenType);
+DEFINE_PRIVATE_STRING_TABLE_LOOKUP_TO_STRING(luks_token_type, LuksTokenType);
 
 /* Options Debian's crypttab knows we don't:
     check=
@@ -1210,7 +1210,7 @@ shortcut:
 static int attach_tcrypt(
                 struct crypt_device *cd,
                 const char *name,
-                TokenType token_type,
+                LuksTokenType token_type,
                 const char *key_file,
                 const struct iovec *key_data,
                 char **passwords,
@@ -1298,14 +1298,14 @@ static int attach_tcrypt(
         return 0;
 }
 
-static char *make_bindname(const char *volume, TokenType token_type) {
-        const char *token_type_name = token_type_to_string(token_type), *suffix;
+static char *cryptsetup_make_bindname(const char *volume, LuksTokenType token_type) {
+        const char *token_type_name = luks_token_type_to_string(token_type), *suffix;
         char *bindname;
         int r;
 
         switch (token_type) {
 
-        case TOKEN_FIDO2:
+        case LUKS_TOKEN_FIDO2:
                 suffix = "-salt";
                 break;
 
@@ -2482,7 +2482,7 @@ static int attach_luks_or_plain_or_bitlk_by_key_file(
         assert(key_file);
 
         /* If we read the key via AF_UNIX, make this client recognizable */
-        bindname = make_bindname(name, /* token_type= */ _TOKEN_TYPE_INVALID);
+        bindname = cryptsetup_make_bindname(name, /* token_type= */ _LUKS_TOKEN_TYPE_INVALID);
         if (!bindname)
                 return log_oom();
 
@@ -2552,7 +2552,7 @@ static int attach_luks_or_plain_or_bitlk_by_passphrase(
 static int attach_luks_or_plain_or_bitlk(
                 struct crypt_device *cd,
                 const char *name,
-                TokenType token_type,
+                LuksTokenType token_type,
                 const char *key_file,
                 const struct iovec *key_data,
                 char **passwords,
@@ -2618,11 +2618,11 @@ static int attach_luks_or_plain_or_bitlk(
                  sym_crypt_get_volume_key_size(cd)*8,
                  sym_crypt_get_device_name(cd));
 
-        if (token_type == TOKEN_TPM2)
+        if (token_type == LUKS_TOKEN_TPM2)
                 return attach_luks_or_plain_or_bitlk_by_tpm2(cd, name, key_file, key_data, until, flags, pass_volume_key);
-        if (token_type == TOKEN_FIDO2)
+        if (token_type == LUKS_TOKEN_FIDO2)
                 return attach_luks_or_plain_or_bitlk_by_fido2(cd, name, key_file, key_data, until, flags, pass_volume_key);
-        if (token_type == TOKEN_PKCS11)
+        if (token_type == LUKS_TOKEN_PKCS11)
                 return attach_luks_or_plain_or_bitlk_by_pkcs11(cd, name, key_file, key_data, until, flags, pass_volume_key);
         if (key_data)
                 return attach_luks_or_plain_or_bitlk_by_key_data(cd, name, key_data, flags, pass_volume_key);
@@ -2675,18 +2675,23 @@ static void remove_and_erasep(const char **p) {
                 log_warning_errno(r, "Unable to erase key file '%s', ignoring: %m", *p);
 }
 
-static TokenType determine_token_type(void) {
+static LuksTokenType determine_token_type(void) {
         if (arg_tpm2_device || arg_tpm2_device_auto)
-                return TOKEN_TPM2;
+                return LUKS_TOKEN_TPM2;
         if (arg_fido2_device || arg_fido2_device_auto)
-                return TOKEN_FIDO2;
+                return LUKS_TOKEN_FIDO2;
         if (arg_pkcs11_uri || arg_pkcs11_uri_auto)
-                return TOKEN_PKCS11;
+                return LUKS_TOKEN_PKCS11;
 
-        return _TOKEN_TYPE_INVALID;
+        return _LUKS_TOKEN_TYPE_INVALID;
 }
 
-static int discover_key(const char *key_file, const char *volume, TokenType token_type, struct iovec *ret_key_data) {
+static int cryptsetup_discover_key(
+                const char *key_file,
+                const char *volume,
+                LuksTokenType token_type,
+                struct iovec *ret_key_data) {
+
         _cleanup_free_ char *bindname = NULL;
         const char *token_type_name;
         int r;
@@ -2695,7 +2700,7 @@ static int discover_key(const char *key_file, const char *volume, TokenType toke
         assert(volume);
         assert(ret_key_data);
 
-        bindname = make_bindname(volume, token_type);
+        bindname = cryptsetup_make_bindname(volume, token_type);
         if (!bindname)
                 return log_oom();
 
@@ -2721,7 +2726,7 @@ static int discover_key(const char *key_file, const char *volume, TokenType toke
                 if (r < 0)
                         return log_error_errno(r, "Failed to load key file '%s': %m", key_file);
 
-                token_type_name = token_type_to_string(token_type);
+                token_type_name = luks_token_type_to_string(token_type);
                 if (token_type_name)
                         log_debug("Automatically discovered encrypted key for volume '%s' (token type: %s).", volume, token_type_name);
                 else
@@ -2878,7 +2883,7 @@ static int verb_attach(int argc, char *argv[], uintptr_t _data, void *userdata) 
         for (tries = 0; arg_tries == 0 || tries < arg_tries; tries++) {
                 _cleanup_(iovec_done_erase) struct iovec discovered_key_data = {};
                 const struct iovec *key_data = NULL;
-                TokenType token_type = determine_token_type();
+                LuksTokenType token_type = determine_token_type();
                 bool passphrase_from_cache = false;
 
                 log_debug("Beginning attempt %u to unlock.", tries);
@@ -2892,7 +2897,11 @@ static int verb_attach(int argc, char *argv[], uintptr_t _data, void *userdata) 
                  */
 
                 if (try_discover_key) {
-                        r = discover_key(discovered_key_fn, volume, token_type, &discovered_key_data);
+                        r = cryptsetup_discover_key(
+                                        discovered_key_fn,
+                                        volume,
+                                        token_type,
+                                        &discovered_key_data);
                         if (r < 0)
                                 return r;
                         if (r > 0)
@@ -2955,19 +2964,19 @@ static int verb_attach(int argc, char *argv[], uintptr_t _data, void *userdata) 
                 /* Key not correct? Let's try again, but let's invalidate one of the passed fields, so that
                  * we fall back to the next best thing. */
 
-                if (token_type == TOKEN_TPM2) {
+                if (token_type == LUKS_TOKEN_TPM2) {
                         arg_tpm2_device = mfree(arg_tpm2_device);
                         arg_tpm2_device_auto = false;
                         continue;
                 }
 
-                if (token_type == TOKEN_FIDO2) {
+                if (token_type == LUKS_TOKEN_FIDO2) {
                         arg_fido2_device = mfree(arg_fido2_device);
                         arg_fido2_device_auto = false;
                         continue;
                 }
 
-                if (token_type == TOKEN_PKCS11) {
+                if (token_type == LUKS_TOKEN_PKCS11) {
                         arg_pkcs11_uri = mfree(arg_pkcs11_uri);
                         arg_pkcs11_uri_auto = false;
                         continue;
