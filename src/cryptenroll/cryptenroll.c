@@ -362,6 +362,8 @@ static int parse_wipe_slot(const char *arg) {
         assert(arg);
 
         if (isempty(arg)) {
+                arg_wipe_slots = mfree(arg_wipe_slots);
+                arg_n_wipe_slots = 0;
                 arg_wipe_slots_mask = 0;
                 arg_wipe_slots_scope = WIPE_EXPLICIT;
                 return 0;
