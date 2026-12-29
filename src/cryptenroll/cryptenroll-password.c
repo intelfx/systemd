@@ -208,6 +208,14 @@ static int set_pbkdf(const EnrollContext *c, struct crypt_device *cd) {
             c->pbkdf_parallel_threads == 0)
                 return 0;
 
+        if (streq_ptr(c->pbkdf_type, "minimal")) {
+                r = cryptsetup_set_minimal_pbkdf(cd);
+                if (r < 0)
+                        return log_error_errno(r, "Failed to set minimal PBKDF: %m");
+
+                return 0;
+        }
+
         /* Start from libcryptsetup's defaults for the selected PBKDF, so that unset parameters (and the
          * PBKDF itself, if not selected) match what libcryptsetup would use on its own. */
         const struct crypt_pbkdf_type *defaults = c->pbkdf_type ?

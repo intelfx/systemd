@@ -112,7 +112,7 @@ _systemd_cryptenroll() {
                 comps="auto list $(__get_tpm2_devices)"
                 ;;
             --pbkdf-type)
-                comps='pbkdf2 argon2i argon2id'
+                comps='pbkdf2 argon2i argon2id minimal'
                 ;;
             --wipe-slot)
                 comps='all empty password recovery pkcs11 fido2 tpm2'

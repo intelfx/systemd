@@ -58,7 +58,7 @@ _arguments -s \
     "($enroll)--auto-keyfile=-[Generate and enroll a key file in /etc/cryptsetup-keys.d/]:volume name:" \
     "($enroll)--recovery-key[Enroll a recovery key]" \
     "($enroll)--recovery-keyfile=-[Enroll a recovery key and also write it to a file]:recovery key file:_files" \
-    '--pbkdf-type=[PBKDF for passwords and key files]:PBKDF:(pbkdf2 argon2i argon2id)' \
+    '--pbkdf-type=[PBKDF for passwords and key files]:PBKDF:(pbkdf2 argon2i argon2id minimal)' \
     '--pbkdf-hash-algorithm=[PBKDF hash algorithm for passwords and key files]:hash algorithm:(sha256 sha512)' \
     '--pbkdf-force-iterations=[PBKDF iteration count for passwords and key files]:iterations:' \
     '--pbkdf-time-cost=[PBKDF benchmark target time for passwords and key files]:time:' \
