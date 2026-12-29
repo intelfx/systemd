@@ -30,6 +30,7 @@ DLSYM_PROTOTYPE(crypt_get_cipher_mode) = NULL;
 DLSYM_PROTOTYPE(crypt_get_data_offset) = NULL;
 DLSYM_PROTOTYPE(crypt_get_device_name) = NULL;
 DLSYM_PROTOTYPE(crypt_get_dir) = NULL;
+DLSYM_PROTOTYPE(crypt_get_pbkdf_default) = NULL;
 DLSYM_PROTOTYPE(crypt_get_pbkdf_type_params) = NULL;
 DLSYM_PROTOTYPE(crypt_get_sector_size) = NULL;
 DLSYM_PROTOTYPE(crypt_get_type) = NULL;
@@ -304,6 +305,7 @@ int dlopen_cryptsetup_full(int log_level, bool set_logging) {
                         DLSYM_ARG(crypt_get_data_offset),
                         DLSYM_ARG(crypt_get_device_name),
                         DLSYM_ARG(crypt_get_dir),
+                        DLSYM_ARG(crypt_get_pbkdf_default),
                         DLSYM_ARG(crypt_get_pbkdf_type_params),
                         DLSYM_ARG(crypt_get_sector_size),
                         DLSYM_ARG(crypt_get_type),

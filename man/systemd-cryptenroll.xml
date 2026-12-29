@@ -425,6 +425,49 @@
 
         <xi:include href="version-info.xml" xpointer="v264"/></listitem>
       </varlistentry>
+
+      <varlistentry>
+        <term><option>--pbkdf-type=<replaceable>TYPE</replaceable></option></term>
+        <term><option>--pbkdf-hash-algorithm=<replaceable>ALGORITHM</replaceable></option></term>
+        <term><option>--pbkdf-force-iterations=<replaceable>ITERATIONS</replaceable></option></term>
+        <term><option>--pbkdf-time-cost=<replaceable>SECONDS</replaceable></option></term>
+        <term><option>--pbkdf-memory-cost=<replaceable>BYTES</replaceable></option></term>
+        <term><option>--pbkdf-parallel-threads=<replaceable>THREADS</replaceable></option></term>
+
+        <listitem><para>Configure the password-based key derivation function (PBKDF) of the LUKS2 key slot
+        that is enrolled with <option>--password</option> or <option>--keyfile=</option>, or of a password
+        that is enrolled with <option>--firstboot</option>. These options may not be combined with other
+        enrollment types: those enroll keys with high entropy, for which a minimal PBKDF is used. The PIN of
+        a TPM2 enrollment is hardened separately, see <option>--tpm2-argon2id-memory=</option> and related
+        options below. Parameters that are not specified are set to the defaults of libcryptsetup for the
+        selected PBKDF. An empty argument resets an option to its default.</para>
+
+        <para><option>--pbkdf-type=</option> selects the PBKDF, and takes one of <literal>pbkdf2</literal>,
+        <literal>argon2i</literal> and <literal>argon2id</literal>. Defaults to the default of libcryptsetup
+        for LUKS2, which is usually <literal>argon2id</literal>. Use <literal>pbkdf2</literal> if the volume
+        needs to be unlocked by software that does not implement Argon2, such as some boot loaders.</para>
+
+        <para><option>--pbkdf-hash-algorithm=</option> selects the hash algorithm, e.g.
+        <literal>sha256</literal> or <literal>sha512</literal>. It is used by PBKDF2, and by the
+        anti-forensic splitter of the key slot regardless of the PBKDF.</para>
+
+        <para>By default, the iteration count (time cost) is determined by a benchmark, so that deriving the
+        key takes approximately the time specified with <option>--pbkdf-time-cost=</option> (by default,
+        as configured in libcryptsetup, usually 2s). <option>--pbkdf-force-iterations=</option> sets the
+        iteration count explicitly and disables the benchmark. These two options may not be combined.</para>
+
+        <para><option>--pbkdf-memory-cost=</option> sets the memory cost in bytes, and
+        <option>--pbkdf-parallel-threads=</option> sets the number of parallel threads. Both are supported
+        by Argon2 only. When the benchmark is used, the memory cost is an upper limit, and the
+        benchmark may lower it to approach the target time. The usual suffixes <literal>K</literal>,
+        <literal>M</literal>, <literal>G</literal> are supported for the memory cost.</para>
+
+        <para>Note that unlike the similar options of
+        <citerefentry project='die-net'><refentrytitle>cryptsetup</refentrytitle><manvolnum>8</manvolnum></citerefentry>,
+        the time cost is specified in seconds and the memory cost in bytes, unless a suffix is used.</para>
+
+        <xi:include href="version-info.xml" xpointer="v264"/></listitem>
+      </varlistentry>
     </variablelist>
   </refsect1>
 

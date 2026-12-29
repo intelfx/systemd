@@ -43,6 +43,7 @@
 #include "prompt-util.h"
 #include "string-table.h"
 #include "string-util.h"
+#include "strv.h"
 #include "terminal-util.h"
 #include "time-util.h"
 #include "tmpfile-util.h"
@@ -69,6 +70,12 @@ static EnrollType arg_enroll_type = _ENROLL_TYPE_INVALID;
 static PasswordSource arg_password_source = PASSWORD_SOURCE_PROMPT;
 static char *arg_keyfile = NULL;
 static char *arg_auto_keyfile_volume = NULL;
+static char *arg_pbkdf_type = NULL;
+static char *arg_pbkdf_hash_algorithm = NULL;
+static uint32_t arg_pbkdf_force_iterations = 0;
+static usec_t arg_pbkdf_time_cost = 0;
+static uint64_t arg_pbkdf_memory_cost = 0;
+static uint32_t arg_pbkdf_parallel_threads = 0;
 static bool arg_write_recovery_keyfile = false;
 static char *arg_recovery_keyfile = NULL;
 static char *arg_unlock_keyfile = NULL;
@@ -115,6 +122,8 @@ assert_cc(sizeof(arg_wipe_slots_mask) * 8 >= _ENROLL_TYPE_MAX);
 
 STATIC_DESTRUCTOR_REGISTER(arg_keyfile, freep);
 STATIC_DESTRUCTOR_REGISTER(arg_auto_keyfile_volume, freep);
+STATIC_DESTRUCTOR_REGISTER(arg_pbkdf_type, freep);
+STATIC_DESTRUCTOR_REGISTER(arg_pbkdf_hash_algorithm, freep);
 STATIC_DESTRUCTOR_REGISTER(arg_recovery_keyfile, freep);
 STATIC_DESTRUCTOR_REGISTER(arg_unlock_keyfile, freep);
 STATIC_DESTRUCTOR_REGISTER(arg_unlock_fido2_device, freep);
@@ -139,6 +148,15 @@ COMMAND(
         .man_page = "systemd-cryptenroll(1)",
         .pager_flags = &arg_pager_flags,
 );
+
+static bool pbkdf_requested(void) {
+        return arg_pbkdf_type ||
+                arg_pbkdf_hash_algorithm ||
+                arg_pbkdf_force_iterations > 0 ||
+                arg_pbkdf_time_cost > 0 ||
+                arg_pbkdf_memory_cost > 0 ||
+                arg_pbkdf_parallel_threads > 0;
+}
 
 static bool wipe_requested(void) {
         return arg_n_wipe_slots > 0 ||
@@ -228,6 +246,8 @@ void enroll_context_done(EnrollContext *c) {
         c->recovery_key = erase_and_free(c->recovery_key);
         c->keyfile = mfree(c->keyfile);
         c->auto_keyfile_volume = mfree(c->auto_keyfile_volume);
+        c->pbkdf_type = mfree(c->pbkdf_type);
+        c->pbkdf_hash_algorithm = mfree(c->pbkdf_hash_algorithm);
         c->recovery_keyfile = mfree(c->recovery_keyfile);
         c->fido2_device = mfree(c->fido2_device);
         c->fido2_salt_file = mfree(c->fido2_salt_file);
@@ -663,6 +683,94 @@ static int parse_argv(int argc, char *argv[]) {
                         arg_write_recovery_keyfile = true;
                         break;
 
+                OPTION_LONG("pbkdf-type", "TYPE",
+                            "PBKDF for passwords and key files (pbkdf2, argon2i, argon2id)"):
+                        if (isempty(opts.arg)) {
+                                arg_pbkdf_type = mfree(arg_pbkdf_type);
+                                break;
+                        }
+
+                        if (!STR_IN_SET(opts.arg, CRYPT_KDF_PBKDF2, CRYPT_KDF_ARGON2I, CRYPT_KDF_ARGON2ID))
+                                return log_error_errno(SYNTHETIC_ERRNO(EINVAL), "Unknown PBKDF type: %s", opts.arg);
+
+                        r = free_and_strdup_warn(&arg_pbkdf_type, opts.arg);
+                        if (r < 0)
+                                return r;
+                        break;
+
+                OPTION_LONG("pbkdf-hash-algorithm", "ALG",
+                            "PBKDF hash algorithm for passwords and key files"):
+                        if (isempty(opts.arg)) {
+                                arg_pbkdf_hash_algorithm = mfree(arg_pbkdf_hash_algorithm);
+                                break;
+                        }
+
+                        if (!string_is_safe(opts.arg, /* flags= */ 0))
+                                return log_error_errno(SYNTHETIC_ERRNO(EINVAL), "Invalid PBKDF hash algorithm: %s", opts.arg);
+
+                        r = free_and_strdup_warn(&arg_pbkdf_hash_algorithm, opts.arg);
+                        if (r < 0)
+                                return r;
+                        break;
+
+                OPTION_LONG("pbkdf-force-iterations", "NUM",
+                            "PBKDF iteration count for passwords and key files (disables benchmark)"):
+                        if (isempty(opts.arg)) {
+                                arg_pbkdf_force_iterations = 0;
+                                break;
+                        }
+
+                        r = safe_atou32(opts.arg, &arg_pbkdf_force_iterations);
+                        if (r < 0)
+                                return log_error_errno(r, "Failed to parse --pbkdf-force-iterations=: %s", opts.arg);
+                        if (arg_pbkdf_force_iterations == 0)
+                                return log_error_errno(SYNTHETIC_ERRNO(EINVAL), "PBKDF iteration count must be non-zero.");
+                        break;
+
+                OPTION_LONG("pbkdf-time-cost", "SEC",
+                            "PBKDF benchmark target time for passwords and key files"):
+                        if (isempty(opts.arg)) {
+                                arg_pbkdf_time_cost = 0;
+                                break;
+                        }
+
+                        r = parse_sec(opts.arg, &arg_pbkdf_time_cost);
+                        if (r < 0)
+                                return log_error_errno(r, "Failed to parse --pbkdf-time-cost=: %s", opts.arg);
+                        if (arg_pbkdf_time_cost < USEC_PER_MSEC ||
+                            arg_pbkdf_time_cost / USEC_PER_MSEC > UINT32_MAX)
+                                return log_error_errno(SYNTHETIC_ERRNO(ERANGE), "PBKDF time cost out of range: %s", opts.arg);
+                        break;
+
+                OPTION_LONG("pbkdf-memory-cost", "BYTES",
+                            "PBKDF memory cost for passwords and key files"):
+                        if (isempty(opts.arg)) {
+                                arg_pbkdf_memory_cost = 0;
+                                break;
+                        }
+
+                        r = parse_size(opts.arg, 1024, &arg_pbkdf_memory_cost);
+                        if (r < 0)
+                                return log_error_errno(r, "Failed to parse --pbkdf-memory-cost=: %s", opts.arg);
+                        if (arg_pbkdf_memory_cost < 1024 ||
+                            arg_pbkdf_memory_cost / 1024 > UINT32_MAX)
+                                return log_error_errno(SYNTHETIC_ERRNO(ERANGE), "PBKDF memory cost out of range: %s", opts.arg);
+                        break;
+
+                OPTION_LONG("pbkdf-parallel-threads", "NUM",
+                            "PBKDF parallel thread count for passwords and key files"):
+                        if (isempty(opts.arg)) {
+                                arg_pbkdf_parallel_threads = 0;
+                                break;
+                        }
+
+                        r = safe_atou32(opts.arg, &arg_pbkdf_parallel_threads);
+                        if (r < 0)
+                                return log_error_errno(r, "Failed to parse --pbkdf-parallel-threads=: %s", opts.arg);
+                        if (arg_pbkdf_parallel_threads == 0)
+                                return log_error_errno(SYNTHETIC_ERRNO(EINVAL), "PBKDF parallel thread count must be non-zero.");
+                        break;
+
                 OPTION_GROUP("PKCS#11 Enrollment"): {}
 
                 OPTION_LONG("pkcs11-token-uri", "URI|auto|list",
@@ -935,6 +1043,24 @@ static int parse_argv(int argc, char *argv[]) {
                 return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
                                        "--prompt-suppress= is only useful together with --firstboot, refusing.");
 
+        if (pbkdf_requested()) {
+                /* Other mechanisms enroll high-entropy keys, for which a minimal PBKDF is used */
+                if (!arg_firstboot &&
+                    !(arg_enroll_type == ENROLL_PASSWORD &&
+                      IN_SET(arg_password_source, PASSWORD_SOURCE_PROMPT, PASSWORD_SOURCE_KEYFILE)))
+                        return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
+                                               "--pbkdf-*= options are only supported together with --password, --keyfile= or --firstboot, refusing.");
+
+                if (arg_pbkdf_force_iterations > 0 && arg_pbkdf_time_cost > 0)
+                        return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
+                                               "--pbkdf-force-iterations= and --pbkdf-time-cost= may not be combined, refusing.");
+
+                if (streq_ptr(arg_pbkdf_type, CRYPT_KDF_PBKDF2) &&
+                    (arg_pbkdf_memory_cost > 0 || arg_pbkdf_parallel_threads > 0))
+                        return log_error_errno(SYNTHETIC_ERRNO(EINVAL),
+                                               "--pbkdf-memory-cost= and --pbkdf-parallel-threads= are not supported with PBKDF2, refusing.");
+        }
+
         const char *arg = option_parser_get_arg(&opts, 0);
         if (arg)
                 r = parse_path_argument(arg, /* suppress_root= */ false, &arg_node);
@@ -1134,6 +1260,10 @@ static int enroll_context_from_args(EnrollContext *c) {
 
         c->enroll_type = arg_enroll_type;
         c->password_source = arg_password_source;
+        c->pbkdf_force_iterations = arg_pbkdf_force_iterations;
+        c->pbkdf_time_cost = arg_pbkdf_time_cost;
+        c->pbkdf_memory_cost = arg_pbkdf_memory_cost;
+        c->pbkdf_parallel_threads = arg_pbkdf_parallel_threads;
         c->write_recovery_keyfile = arg_write_recovery_keyfile;
         c->unlock_type = arg_unlock_type;
         c->fido2_parameters_in_header = arg_fido2_parameters_in_header;
@@ -1152,6 +1282,8 @@ static int enroll_context_from_args(EnrollContext *c) {
         if (strdup_to(&c->node, arg_node) < 0 ||
             strdup_to(&c->keyfile, arg_keyfile) < 0 ||
             strdup_to(&c->auto_keyfile_volume, arg_auto_keyfile_volume) < 0 ||
+            strdup_to(&c->pbkdf_type, arg_pbkdf_type) < 0 ||
+            strdup_to(&c->pbkdf_hash_algorithm, arg_pbkdf_hash_algorithm) < 0 ||
             strdup_to(&c->recovery_keyfile, arg_recovery_keyfile) < 0 ||
             strdup_to(&c->unlock_keyfile, arg_unlock_keyfile) < 0 ||
             strdup_to(&c->unlock_fido2_device, arg_unlock_fido2_device) < 0 ||
